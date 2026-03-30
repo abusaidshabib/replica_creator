@@ -1,0 +1,93 @@
+services:
+  db_primary:
+    image: postgres:16
+    container_name: pg_primary
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: fuelpassdrf
+    ports:
+      - "5433:5432"
+    volumes:
+      - pg_primary_data:/var/lib/postgresql/data
+      - ./docker/postgres/primary/postgresql.conf:/etc/postgresql/postgresql.conf
+      - ./docker/postgres/primary/pg_hba.conf:/etc/postgresql/pg_hba.conf
+    command: postgres -c config_file=/etc/postgresql/postgresql.conf -c hba_file=/etc/postgresql/pg_hba.conf
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  db_replica:
+    image: postgres:16
+    container_name: pg_replica
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      PGDATA: /var/lib/postgresql/data
+    ports:
+      - "5434:5432"
+    volumes:
+      - pg_replica_data:/var/lib/postgresql/data
+      - ./docker/postgres/replica/setup-replica.sh:/setup-replica.sh
+    entrypoint: ["/bin/bash", "/setup-replica.sh"]
+    depends_on:
+      db_primary:
+        condition: service_healthy
+    restart: on-failure
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+
+  pgbouncer_primary:
+    image: edoburu/pgbouncer:latest
+    container_name: pgbouncer_primary
+    environment:
+      DB_HOST: db_primary
+      DB_PORT: "5432"
+      DB_NAME: fuelpassdrf
+      DB_USER: postgres
+      DB_PASSWORD: ""
+      POOL_MODE: transaction
+      MAX_CLIENT_CONN: "1000"
+      DEFAULT_POOL_SIZE: "20"
+      SERVER_RESET_QUERY: DISCARD ALL
+      AUTH_TYPE: trust
+      IGNORE_STARTUP_PARAMETERS: extra_float_digits
+    ports:
+      - "6433:5432"
+    depends_on:
+      db_primary:
+        condition: service_healthy
+    restart: always
+
+  pgbouncer_replica:
+    image: edoburu/pgbouncer:latest
+    container_name: pgbouncer_replica
+    environment:
+      DB_HOST: db_replica
+      DB_PORT: "5432"
+      DB_NAME: fuelpassdrf
+      DB_USER: postgres
+      DB_PASSWORD: ""
+      POOL_MODE: transaction
+      MAX_CLIENT_CONN: "1000"
+      DEFAULT_POOL_SIZE: "20"
+      SERVER_RESET_QUERY: DISCARD ALL
+      AUTH_TYPE: trust
+      IGNORE_STARTUP_PARAMETERS: extra_float_digits
+    ports:
+      - "6434:5432"
+    depends_on:
+      db_replica:
+        condition: service_healthy
+    restart: always
+
+volumes:
+  pg_primary_data:
+  pg_replica_data:
