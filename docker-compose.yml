@@ -25,14 +25,13 @@ services:
     environment:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: postgres
-      PGUSER: postgres
-      PGPASSWORD: postgres
-      PGDATA: /var/lib/postgresql/data
+      POSTGRES_DB: fuelpassdrf
+      # Remove PGDATA if you want default behavior
     ports:
       - "5434:5432"
     volumes:
       - pg_replica_data:/var/lib/postgresql/data
-      - ./docker/postgres/replica/setup-replica.sh:/setup-replica.sh
+      - ./docker/postgres/replica/setup-replica.sh:/setup-replica.sh:ro
     entrypoint: ["/bin/bash", "/setup-replica.sh"]
     depends_on:
       db_primary:
@@ -40,9 +39,9 @@ services:
     restart: on-failure
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres"]
-      interval: 5s
+      interval: 10s
       timeout: 5s
-      retries: 15
+      retries: 20
 
   pgbouncer_primary:
     image: edoburu/pgbouncer:latest
